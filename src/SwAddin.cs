@@ -10,15 +10,13 @@ using SolidWorks.Interop.swpublished;
 namespace SwObjExporter
 {
     /// <summary>
-    /// SOLIDWORKS eklentisi: aktif parçayı veya montajı Wavefront OBJ (+MTL) olarak kaydeder.
+    /// SOLIDWORKS add-in: saves the active part or assembly as Wavefront OBJ (+MTL).
     /// </summary>
     [ComVisible(true)]
     [Guid("6C1E3F2A-8B4D-4E7A-9F21-3D5C7A9B0E14")]
     [ProgId("SwObjExporter.Addin")]
     public class SwAddin : ISwAddin
     {
-        private const string AddinTitle = "OBJ Exporter";
-        private const string AddinDescription = "Parça ve montajları Wavefront OBJ olarak kaydeder";
         private const int CmdGroupId = 7301;
         private const int CmdExportId = 0;
 
@@ -50,7 +48,7 @@ namespace SwObjExporter
                     Marshal.ReleaseComObject(_cmdMgr);
                 }
             }
-            catch { /* kapanırken hata yutulur */ }
+            catch { /* ignore errors on shutdown */ }
 
             _cmdMgr = null;
             if (_swApp != null) Marshal.ReleaseComObject(_swApp);
@@ -67,14 +65,11 @@ namespace SwObjExporter
         {
             int errors = 0;
             CommandGroup grp = _cmdMgr.CreateCommandGroup2(
-                CmdGroupId, "OBJ", "OBJ olarak kaydet",
-                "Aktif parçayı veya montajı OBJ dosyasına kaydeder",
+                CmdGroupId, L.MenuGroup, L.MenuTooltip, L.MenuHint,
                 -1, true, ref errors);
 
             grp.AddCommandItem2(
-                "OBJ olarak kaydet...", -1,
-                "Aktif modeli Wavefront OBJ olarak kaydeder",
-                "OBJ olarak kaydet", -1,
+                L.MenuItem, -1, L.MenuHint, L.MenuTooltip, -1,
                 "ExportObj", "ExportObjEnable",
                 CmdExportId, (int)swCommandItemType_e.swMenuItem);
 
@@ -84,7 +79,7 @@ namespace SwObjExporter
         }
 
         // ---------------------------------------------------------------
-        // Komut geri çağırmaları (SOLIDWORKS isimle çağırır, public olmalı)
+        // Command callbacks (called by name from SOLIDWORKS, must be public)
         // ---------------------------------------------------------------
         public int ExportObjEnable()
         {
@@ -100,14 +95,14 @@ namespace SwObjExporter
             var doc = _swApp.ActiveDoc as ModelDoc2;
             if (doc == null)
             {
-                Msg("Açık bir parça veya montaj yok.", swMessageBoxIcon_e.swMbWarning);
+                Msg(L.NoDoc, swMessageBoxIcon_e.swMbWarning);
                 return;
             }
 
             int type = doc.GetType();
             if (type != (int)swDocumentTypes_e.swDocPART && type != (int)swDocumentTypes_e.swDocASSEMBLY)
             {
-                Msg("Yalnızca parça ve montaj dosyaları OBJ'ye aktarılabilir.", swMessageBoxIcon_e.swMbWarning);
+                Msg(L.WrongDocType, swMessageBoxIcon_e.swMbWarning);
                 return;
             }
 
@@ -129,7 +124,7 @@ namespace SwObjExporter
             string target;
             using (var sfd = new SaveFileDialog())
             {
-                sfd.Title = "OBJ olarak kaydet";
+                sfd.Title = L.SaveDialogTitle;
                 sfd.Filter = "Wavefront OBJ (*.obj)|*.obj";
                 sfd.DefaultExt = "obj";
                 sfd.AddExtension = true;
@@ -149,24 +144,22 @@ namespace SwObjExporter
                 ExportResult r = exporter.Export(doc, target, opts);
                 Cursor.Current = Cursors.Default;
 
-                string msg = string.Format(
-                    "OBJ kaydedildi:\n{0}\n\nNesne: {1}\nKöşe: {2}\nÜçgen: {3}\nMalzeme: {4}",
-                    target, r.Objects, r.Vertices, r.Triangles, r.Materials);
+                string msg = L.Summary(target, r.Objects, r.Vertices, r.Triangles, r.Materials);
 
                 if (r.Warnings.Count > 0)
-                    msg += "\n\nUyarılar:\n- " + string.Join("\n- ", r.Warnings);
+                    msg += "\n\n" + L.Warnings + "\n- " + string.Join("\n- ", r.Warnings);
 
                 Msg(msg, r.Triangles > 0 ? swMessageBoxIcon_e.swMbInformation : swMessageBoxIcon_e.swMbWarning);
             }
             catch (Exception ex)
             {
                 Cursor.Current = Cursors.Default;
-                Msg("Dışa aktarma başarısız:\n" + ex.Message, swMessageBoxIcon_e.swMbStop);
+                Msg(L.ExportFailed + "\n" + ex.Message, swMessageBoxIcon_e.swMbStop);
             }
         }
 
         // ---------------------------------------------------------------
-        // Yardımcılar
+        // Helpers
         // ---------------------------------------------------------------
         private void Msg(string text, swMessageBoxIcon_e icon)
         {
@@ -194,7 +187,7 @@ namespace SwObjExporter
         }
 
         // ---------------------------------------------------------------
-        // COM kaydı (RegAsm /codebase çalıştırıldığında çağrılır)
+        // COM registration (called by RegAsm /codebase)
         // ---------------------------------------------------------------
         [ComRegisterFunction]
         public static void RegisterFunction(Type t)
@@ -203,9 +196,9 @@ namespace SwObjExporter
 
             using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\SolidWorks\Addins\" + guid))
             {
-                key.SetValue(null, 1); // 1 = SOLIDWORKS açılışta yüklesin
-                key.SetValue("Description", AddinDescription);
-                key.SetValue("Title", AddinTitle);
+                key.SetValue(null, 1); // 1 = load at SOLIDWORKS startup
+                key.SetValue("Description", L.AddinDescription);
+                key.SetValue("Title", L.AddinTitle);
             }
 
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\SolidWorks\AddInsStartup\" + guid))

@@ -10,7 +10,7 @@ namespace SwObjExporter
 {
     internal sealed class ExportOptions
     {
-        /// <summary>SOLIDWORKS iç birimi metredir; çıktı birimine çevirme çarpanı.</summary>
+        /// <summary>SOLIDWORKS works in meters internally; multiplier to the output unit.</summary>
         public double Scale = 1000.0;
         public string UnitName = "mm";
         public bool WriteMtl = true;
@@ -41,8 +41,8 @@ namespace SwObjExporter
     }
 
     /// <summary>
-    /// Gövdelerin görüntü tesselasyonunu (Face2.GetTessTriangles) okuyup OBJ/MTL yazar.
-    /// Tesselasyon kalitesi belgenin "Görüntü Kalitesi" ayarına bağlıdır.
+    /// Reads the display tessellation of bodies (Face2.GetTessTriangles) and writes OBJ/MTL.
+    /// Mesh density follows the document's Image Quality setting.
     /// </summary>
     internal sealed class ObjExporter
     {
@@ -51,7 +51,7 @@ namespace SwObjExporter
         private sealed class MeshGroup
         {
             public string Name;
-            // malzeme adı -> (v0,n0,v1,n1,v2,n2) dizisi, 0 tabanlı indeksler
+            // material name -> (v0,n0,v1,n1,v2,n2) list, zero-based indices
             public readonly Dictionary<string, List<int>> TrisByMaterial = new Dictionary<string, List<int>>();
             public readonly List<string> MaterialOrder = new List<string>();
 
@@ -108,10 +108,10 @@ namespace SwObjExporter
             else if (type == (int)swDocumentTypes_e.swDocASSEMBLY)
                 CollectAssembly(doc);
             else
-                throw new InvalidOperationException("Desteklenmeyen belge türü.");
+                throw new InvalidOperationException("Unsupported document type.");
 
             if (_groups.Count == 0)
-                _result.Warnings.Add("Aktarılacak görünür gövde bulunamadı.");
+                _result.Warnings.Add(L.NoBodies);
 
             Write(objPath, doc);
 
@@ -123,7 +123,7 @@ namespace SwObjExporter
         }
 
         // -----------------------------------------------------------------
-        // Gövde toplama
+        // Body collection
         // -----------------------------------------------------------------
         private void CollectPart(ModelDoc2 doc)
         {
@@ -141,7 +141,7 @@ namespace SwObjExporter
         {
             var asm = (AssemblyDoc)doc;
 
-            // Hafif (lightweight) bileşenlerin geometrisi okunamaz; çözümle.
+            // Lightweight components expose no geometry; resolve them first.
             try { asm.ResolveAllLightWeightComponents(false); } catch { }
 
             object[] comps = asm.GetComponents(false) as object[];
@@ -159,7 +159,7 @@ namespace SwObjExporter
                 if (supp == (int)swComponentSuppressionState_e.swComponentLightweight ||
                     supp == (int)swComponentSuppressionState_e.swComponentFullyLightweight)
                 {
-                    _result.Warnings.Add(comp.Name2 + ": hafif modda, atlandı.");
+                    _result.Warnings.Add(L.Lightweight(comp.Name2));
                     continue;
                 }
 
@@ -212,7 +212,7 @@ namespace SwObjExporter
         }
 
         // -----------------------------------------------------------------
-        // Tesselasyon
+        // Tessellation
         // -----------------------------------------------------------------
         private void AddBody(Body2 body, string name, double[] xf, double[] fallbackColor)
         {
@@ -250,12 +250,12 @@ namespace SwObjExporter
                             n[k] = hasNorms ? TransformNormal(norms[i], norms[i + 1], norms[i + 2], xf) : null;
                         }
 
-                        // Geometrik normal
+                        // Geometric normal
                         double ux = p[1][0] - p[0][0], uy = p[1][1] - p[0][1], uz = p[1][2] - p[0][2];
                         double vx = p[2][0] - p[0][0], vy = p[2][1] - p[0][1], vz = p[2][2] - p[0][2];
                         double gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx;
                         double gl = Math.Sqrt(gx * gx + gy * gy + gz * gz);
-                        if (gl < 1e-12) continue; // dejenere üçgen
+                        if (gl < 1e-12) continue; // degenerate triangle
 
                         if (!hasNorms)
                         {
@@ -264,7 +264,7 @@ namespace SwObjExporter
                         }
                         else
                         {
-                            // Sargı yönünü normallerle uyumlu hale getir (aynalı bileşenler dahil)
+                            // Make winding agree with the normals (handles mirrored components)
                             double ax = n[0][0] + n[1][0] + n[2][0];
                             double ay = n[0][1] + n[1][1] + n[2][1];
                             double az = n[0][2] + n[1][2] + n[2][2];
@@ -288,14 +288,14 @@ namespace SwObjExporter
             }
 
             if (hadNullTess)
-                _result.Warnings.Add(group.Name + ": bazı yüzlerin tesselasyonu alınamadı (gövde hiç görüntülenmemiş olabilir).");
+                _result.Warnings.Add(L.MissingTess(group.Name));
 
             if (!group.IsEmpty) _groups.Add(group);
         }
 
         /// <summary>
-        /// MathTransform.ArrayData: [0..8] dönüşüm matrisi, [9..11] öteleme, [12] ölçek.
-        /// SOLIDWORKS satır-vektör kuralı: p' = s * (p · R) + T
+        /// MathTransform.ArrayData: [0..8] rotation matrix, [9..11] translation, [12] scale.
+        /// SOLIDWORKS row-vector convention: p' = s * (p · R) + T
         /// </summary>
         private double[] TransformPoint(double x, double y, double z, double[] m)
         {
@@ -326,7 +326,7 @@ namespace SwObjExporter
 
         private int AddVertex(double[] v)
         {
-            // 1e-6 çıktı birimi hassasiyetinde kaynak
+            // weld vertices at 1e-6 output units
             var key = new VKey((long)Math.Round(v[0] * 1e6), (long)Math.Round(v[1] * 1e6), (long)Math.Round(v[2] * 1e6));
             int idx;
             if (_vertIndex.TryGetValue(key, out idx)) return idx;
@@ -348,7 +348,7 @@ namespace SwObjExporter
         }
 
         // -----------------------------------------------------------------
-        // Malzemeler
+        // Materials
         // -----------------------------------------------------------------
         /// <summary>MaterialPropertyValues: R,G,B,Ambient,Diffuse,Specular,Shininess,Transparency,Emission</summary>
         private string GetMaterial(double[] c)
@@ -382,7 +382,7 @@ namespace SwObjExporter
         private static double Clamp01(double v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
         // -----------------------------------------------------------------
-        // Yazma
+        // Output
         // -----------------------------------------------------------------
         private void Write(string objPath, ModelDoc2 doc)
         {
@@ -393,9 +393,9 @@ namespace SwObjExporter
             {
                 w.NewLine = "\n";
                 w.WriteLine("# SOLIDWORKS OBJ Exporter");
-                w.WriteLine("# Kaynak: " + (doc.GetPathName() ?? doc.GetTitle()));
-                w.WriteLine("# Birim: " + _opt.UnitName);
-                w.WriteLine("# Tarih: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv));
+                w.WriteLine("# Source: " + (doc.GetPathName() ?? doc.GetTitle()));
+                w.WriteLine("# Units: " + _opt.UnitName);
+                w.WriteLine("# Date: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv));
                 if (_opt.WriteMtl) w.WriteLine("mtllib " + Path.GetFileName(mtlPath));
                 w.WriteLine();
 
@@ -436,7 +436,7 @@ namespace SwObjExporter
                 using (var w = new StreamWriter(mtlPath, false, utf8))
                 {
                     w.NewLine = "\n";
-                    w.WriteLine("# SOLIDWORKS OBJ Exporter malzemeleri");
+                    w.WriteLine("# SOLIDWORKS OBJ Exporter materials");
                     foreach (string name in _materialOrder)
                     {
                         Material m = _materials[name];
@@ -453,7 +453,7 @@ namespace SwObjExporter
             }
         }
 
-        // Türkçe yerel ayarda virgül yerine nokta yazılması için InvariantCulture şart.
+        // InvariantCulture keeps a dot as decimal separator on locales such as Turkish.
         private static string F(double v) { return v.ToString("0.######", Inv); }
         private static string FN(double v) { return v.ToString("0.#####", Inv); }
         private static string F3(double v) { return v.ToString("0.###", Inv); }

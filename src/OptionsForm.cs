@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace SwObjExporter
 {
-    /// <summary>Dışa aktarma seçenekleri penceresi (tasarımcı dosyası gerektirmez).</summary>
+    /// <summary>Export options dialog (built in code, no designer file).</summary>
     internal sealed class OptionsForm : Form
     {
         private readonly ComboBox _units;
@@ -19,7 +19,7 @@ namespace SwObjExporter
 
         public OptionsForm()
         {
-            Text = "OBJ Dışa Aktarma Seçenekleri";
+            Text = L.OptionsTitle;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false;
@@ -28,22 +28,22 @@ namespace SwObjExporter
             ClientSize = new Size(320, 190);
             Font = new Font("Segoe UI", 9f);
 
-            var lbl = new Label { Text = "Çıktı birimi:", Location = new Point(14, 18), AutoSize = true };
+            var lbl = new Label { Text = L.UnitLabel, Location = new Point(14, 18), AutoSize = true };
             _units = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Location = new Point(120, 14),
                 Width = 180
             };
-            _units.Items.AddRange(new object[] { "Milimetre (mm)", "Santimetre (cm)", "Metre (m)", "İnç (inch)" });
+            _units.Items.AddRange(L.UnitItems);
             _units.SelectedIndex = 0;
 
-            _mtl = new CheckBox { Text = "Renkleri MTL dosyasına yaz", Location = new Point(14, 52), AutoSize = true, Checked = true };
-            _surfaces = new CheckBox { Text = "Yüzey gövdelerini dahil et", Location = new Point(14, 78), AutoSize = true, Checked = true };
-            _hidden = new CheckBox { Text = "Gizli gövde/bileşenleri dahil et", Location = new Point(14, 104), AutoSize = true };
+            _mtl = new CheckBox { Text = L.WriteMtl, Location = new Point(14, 52), AutoSize = true, Checked = true };
+            _surfaces = new CheckBox { Text = L.IncludeSurfaces, Location = new Point(14, 78), AutoSize = true, Checked = true };
+            _hidden = new CheckBox { Text = L.IncludeHidden, Location = new Point(14, 104), AutoSize = true };
 
-            var ok = new Button { Text = "Devam", DialogResult = DialogResult.OK, Location = new Point(144, 148), Width = 80 };
-            var cancel = new Button { Text = "İptal", DialogResult = DialogResult.Cancel, Location = new Point(230, 148), Width = 80 };
+            var ok = new Button { Text = L.Continue, DialogResult = DialogResult.OK, Location = new Point(144, 148), Width = 80 };
+            var cancel = new Button { Text = L.Cancel, DialogResult = DialogResult.Cancel, Location = new Point(230, 148), Width = 80 };
             AcceptButton = ok;
             CancelButton = cancel;
 
