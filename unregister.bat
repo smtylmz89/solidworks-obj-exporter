@@ -1,5 +1,5 @@
 @echo off
-REM Yonetici olarak calistirin.
+REM Run as administrator.
 setlocal
 set REGASM=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe
 set DLL=%~dp0SwObjExporter.dll

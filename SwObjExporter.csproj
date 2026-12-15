@@ -10,7 +10,7 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <ComVisible>false</ComVisible>
     <Version>1.0.0</Version>
-    <!-- SOLIDWORKS farklı bir klasöre kuruluysa burayı değiştirin -->
+    <!-- Change this if SOLIDWORKS is installed elsewhere -->
     <SolidWorksApiDir Condition="'$(SolidWorksApiDir)' == ''">C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\api\redist</SolidWorksApiDir>
   </PropertyGroup>
 
